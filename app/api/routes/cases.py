@@ -8,17 +8,22 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import DbSession, DoctorUser, require_doctor
-from app.core.config import get_settings
 from app.core.clock import utcnow
+from app.core.config import get_settings
 from app.models import AuditAction, Case, Patient, User
 from app.schemas.cases import (
-    CaseOut, CaseComparisonOut, ComparisonScanOut, DoctorAssessmentIn, DoctorAssessmentOut, ResultOut,
+    CaseComparisonOut,
+    CaseOut,
+    ComparisonScanOut,
+    DoctorAssessmentIn,
+    DoctorAssessmentOut,
+    ResultOut,
 )
 from app.services import audit, report, results, storage, uploads
-from app.services.errors import Conflict, NotFound
 from app.services import cases as cases_service
 from app.services import comparisons as comparisons_service
 from app.services import patients as patients_service
+from app.services.errors import Conflict, NotFound
 from app.services.uploads import StagedUpload
 
 router = APIRouter(tags=["cases"], dependencies=[Depends(require_doctor)])
@@ -34,12 +39,14 @@ def _assert_assigned(patient: Patient, doctor: User) -> None:
     if patient.assigned_doctor_id != doctor.id:
         raise NotFound("Patient not found.")
 
+
 def _case_for_doctor(db, case_id: uuid.UUID, doctor: User) -> Case:
     case = cases_service.get_or_404(db, case_id)
     patient = db.get(Patient, case.patient_id)
     if patient is None or patient.assigned_doctor_id != doctor.id:
         raise NotFound("Case not found.")
     return case
+
 
 def _create_and_process(db, doctor: User, patient: Patient, staged: StagedUpload) -> CaseOut:
     case = cases_service.create_case(db, doctor, patient, staged)
@@ -90,9 +97,7 @@ def get_result(case_id: uuid.UUID, doctor: DoctorUser, db: DbSession) -> ResultO
 
 
 @router.get("/cases/{case_id}/comparison", response_model=CaseComparisonOut)
-def get_case_comparison(
-    case_id: uuid.UUID, doctor: DoctorUser, db: DbSession
-) -> CaseComparisonOut:
+def get_case_comparison(case_id: uuid.UUID, doctor: DoctorUser, db: DbSession) -> CaseComparisonOut:
     """Compare this completed scan with the latest earlier completed scan of this patient."""
     current = _case_for_doctor(db, case_id, doctor)
     if current.status != "completed" or current.probability_tb is None or current.result_is_stub:
@@ -137,8 +142,15 @@ def get_case_comparison(
             "Probabilities are shown, but their change is not calculated."
         )
     audit.record(
-        db, AuditAction.RESULT_VIEWED, actor=doctor, target_type="case", target_id=str(current.id),
-        details={"view": "longitudinal_comparison", "previous_case_id": str(previous.id) if previous else None},
+        db,
+        AuditAction.RESULT_VIEWED,
+        actor=doctor,
+        target_type="case",
+        target_id=str(current.id),
+        details={
+            "view": "longitudinal_comparison",
+            "previous_case_id": str(previous.id) if previous else None,
+        },
     )
     db.commit()
     return CaseComparisonOut(
@@ -248,7 +260,7 @@ def download_report(
 @router.get("/cases/{case_id}/heatmaps/{index}", response_class=FileResponse)
 def get_heatmap(
     case_id: uuid.UUID,
-    _: DoctorUser,
+    doctor: DoctorUser,
     db: DbSession,
     index: int = Path(ge=0, le=999),
 ) -> FileResponse:
@@ -264,7 +276,7 @@ def get_heatmap(
 @router.get("/cases/{case_id}/previews/{index}", response_class=FileResponse)
 def get_preview(
     case_id: uuid.UUID,
-    _: DoctorUser,
+    doctor: DoctorUser,
     db: DbSession,
     index: int = Path(ge=0, le=999),
 ) -> FileResponse:

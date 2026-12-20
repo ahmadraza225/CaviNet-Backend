@@ -22,6 +22,7 @@ class AuditAction(enum.StrEnum):
     USER_UPDATED = "user_updated"
     USER_DEACTIVATED = "user_deactivated"
     USER_REACTIVATED = "user_reactivated"
+    USER_DELETED = "user_deleted"
     PASSWORD_RESET = "password_reset"
     PATIENT_CREATED = "patient_created"
     PATIENT_UPDATED = "patient_updated"
